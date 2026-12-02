@@ -16,6 +16,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import type { createApp } from '../../app.js';
 import { resetAwsClientsForTests } from '../../lib/aws/clients.js';
+import { resetEventLimitForTests } from '../../lib/aws/event-limit.js';
 import { resetLayerCacheForTests, setLayerZipForTests } from '../../lib/aws/lambda.js';
 import { memoryStore } from '../../lib/aws/memory-store.js';
 import { clearQuickCreateCacheForTests } from '../../lib/aws/publish.js';
@@ -87,6 +88,7 @@ beforeEach(async () => {
   cloudwatch.on(GetMetricDataCommand).resolves({ MetricDataResults: [] });
   resetAwsClientsForTests();
   resetLayerCacheForTests();
+  resetEventLimitForTests();
   setLayerZipForTests({ bytes: new Uint8Array([1]), sha256: 'hash' });
   mem = memoryStore();
   setAwsStore(mem.store);
@@ -420,8 +422,8 @@ describe('AWS account routes', () => {
   it('syncs only the function an event names, and ignores failed calls and calls by its own role', async () => {
     const a = await connected();
     const stored = (await mem.store.getAccount('default', a.id))!;
-    const post = async (detail: Record<string, unknown>, region = 'eu-west-1') => {
-      const init = { ...json({ account: ACCOUNT_ID, region, detail }), headers: { 'content-type': 'application/json', 'x-ivy-event-secret': stored.event_secret } };
+    const post = async (detail: Record<string, unknown>, region = 'eu-west-1', resources?: string[]) => {
+      const init = { ...json({ account: ACCOUNT_ID, region, detail, resources }), headers: { 'content-type': 'application/json', 'x-ivy-event-secret': stored.event_secret } };
       const res = await app.request('/api/aws/events', init);
       await settle(a.id);
       return (await res.json()) as Record<string, unknown>;
@@ -438,5 +440,53 @@ describe('AWS account routes', () => {
     expect(await post({ requestParameters: { functionName: fnArn('orders') }, responseElements: { functionName: 'orders' } })).toMatchObject({ accepted: true });
     expect(lambda.commandCalls(GetFunctionConfigurationCommand).map((c) => c.args[0].input.FunctionName)).toEqual(['orders']);
     expect(lambda.commandCalls(ListFunctionsCommand)).toHaveLength(0);
+
+    lambda.resetHistory();
+    const state = { action: 'UpdateFunctionConfiguration', state: 'Active', lastUpdateStatus: 'Successful' };
+    expect(await post(state, 'eu-west-1', [`${fnArn('orders')}:3`])).toMatchObject({ accepted: true });
+    expect(lambda.commandCalls(GetFunctionConfigurationCommand).map((c) => c.args[0].input.FunctionName)).toEqual(['orders']);
+    expect(lambda.commandCalls(ListFunctionsCommand)).toHaveLength(0);
+  });
+
+  it('removes a deleted function without syncing the region, and leaves it when only a version was deleted', async () => {
+    const a = await connected();
+    const secret = (await mem.store.getAccount('default', a.id))!.event_secret;
+    const post = async (resource: string) => {
+      const event = { account: ACCOUNT_ID, region: 'eu-west-1', 'detail-type': 'Event Function Version Deleted', resources: [resource], detail: { action: 'DeleteFunction' } };
+      const res = await app.request('/api/aws/events', { ...json(event), headers: { 'content-type': 'application/json', 'x-ivy-event-secret': secret } });
+      await settle(a.id);
+      return (await res.json()) as Record<string, unknown>;
+    };
+    const names = async () => (await mem.store.listFunctions('default', ACCOUNT_ID)).map((f) => f.function_name);
+    expect(await names()).toContain('orders');
+    lambda.on(GetFunctionConfigurationCommand).rejects(Object.assign(new Error('Function not found'), { name: 'ResourceNotFoundException' }));
+    lambda.resetHistory();
+
+    expect(await post(`${fnArn('orders')}:3`)).toMatchObject({ ignored: 'version deleted' });
+    expect(lambda.calls()).toHaveLength(0);
+    expect(await names()).toContain('orders');
+
+    expect(await post(fnArn('orders'))).toMatchObject({ accepted: true });
+    expect(await names()).not.toContain('orders');
+    expect(lambda.commandCalls(ListFunctionsCommand)).toHaveLength(0);
+  });
+
+  it('stops acting on events for a function that keeps sending them', async () => {
+    const a = await connected();
+    const secret = (await mem.store.getAccount('default', a.id))!.event_secret;
+    const post = async (name: string) => {
+      const event = { account: ACCOUNT_ID, region: 'eu-west-1', 'detail-type': 'Event Function Version Updated', resources: [fnArn(name)], detail: { action: 'UpdateFunctionConfiguration' } };
+      const res = await app.request('/api/aws/events', { ...json(event), headers: { 'content-type': 'application/json', 'x-ivy-event-secret': secret } });
+      await settle(a.id);
+      return (await res.json()) as Record<string, unknown>;
+    };
+    lambda.on(GetFunctionConfigurationCommand).resolves({ FunctionName: 'orders', FunctionArn: fnArn('orders'), Runtime: 'nodejs22.x', RevisionId: 'r2' });
+    lambda.resetHistory();
+
+    for (let i = 0; i < 6; i++) expect(await post('orders')).toMatchObject({ accepted: true });
+    const calls = lambda.calls().length;
+    for (let i = 0; i < 3; i++) expect(await post('orders')).toMatchObject({ accepted: false, ignored: 'too many events' });
+    expect(lambda.calls()).toHaveLength(calls);
+    expect(await post('payments')).toMatchObject({ accepted: true });
   });
 });

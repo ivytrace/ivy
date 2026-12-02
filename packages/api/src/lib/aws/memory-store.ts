@@ -47,6 +47,9 @@ export function memoryStore() {
       if (!functionChanged(existing, row)) return;
       functions.set(fnKey(row), copy({ ...row, first_seen_at: existing?.first_seen_at ?? row.first_seen_at }));
     },
+    async deleteFunction(tenant, accountId, region, name) {
+      functions.delete(fnKey({ tenant_id: tenant, account_id: accountId, region, function_name: name }));
+    },
     async deleteAccountFunctions(tenant, accountId) {
       for (const [k, f] of functions) if (f.tenant_id === tenant && f.account_id === accountId) functions.delete(k);
     },

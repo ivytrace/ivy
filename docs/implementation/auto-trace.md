@@ -182,22 +182,44 @@ Note: the zip is rebuilt per image build and `zip` stores mtimes, so each image 
   Ivy then re-reads the function and plans again once. Plans are idempotent, so a duplicate sync changes nothing.
 - **Optional: EventBridge.** When `IVY_PUBLIC_URL` is an `https://` URL, the template parameters `EventsUrl`
   (`<public url>/api/aws/events`) and `EventSecret` get defaults and the stack also creates an EventBridge connection
-  (API key header `x-ivy-event-secret`), an API destination, a role for it and a rule on CloudTrail `CreateFunction*` /
-  `UpdateFunctionConfiguration*` events from `lambda.amazonaws.com`, leaving out failed calls (`errorCode` exists) and
-  calls by Ivy's role (`userIdentity.arn` starting with `…:assumed-role/<role name>/`). `POST /api/aws/events` looks
-  the connection up by secret, checks the event's `account`, and syncs the one function the event names
-  (`responseElements.functionName`, else `requestParameters.functionName`, which may be an ARN) with
-  `triggerFunctionSync`; an event without a function name syncs its region. Repeated events for a function that is
-  syncing are merged into one follow-up run, and a function that can't be read (deleted meanwhile) falls back to a
-  sync of its region. Caveats:
-  - "AWS API Call via CloudTrail" events need a CloudTrail trail in the account.
+  (API key header `x-ivy-event-secret`), an API destination, a role for it and a rule on Lambda's function state
+  events (`source: aws.lambda`): `Event Function Version Activated`, `Event Function Version Updated` and
+  `Event Function Version Deleted` with `detail.action` `CreateFunction`, `UpdateFunctionConfiguration` or
+  `DeleteFunction`. `POST /api/aws/events` looks the connection up
+  by secret, checks the event's `account`, and syncs the one function named by the ARN in `resources` with
+  `triggerFunctionSync`; an event without a function syncs its region. Repeated events for a function that is
+  syncing are merged into one follow-up run. A function that no longer exists (`ResourceNotFoundException`) is
+  removed from the list with `store.deleteFunction`; any other failure falls back to a sync of its region. Notes:
+  - State events replaced "AWS API Call via CloudTrail" events. They are on the default bus of every account at no
+    cost, so the account no longer needs a CloudTrail trail. They arrive when the function is `Active` or its update
+    has finished, not when the API call is made, so the sync doesn't start against a function that is still
+    `Pending` or `InProgress`. A rejected or failed update sends neither event, so a function whose update keeps
+    failing can't start a loop of syncs.
+  - State events don't say who made the call, so Ivy's own update comes back as one `Updated` event. The sync it
+    starts reads the function, plans no change and stops there.
+  - Loop protection. An event can only lead to another event through an update Ivy makes, and that normally ends
+    after the one echo above. It would not end if something else keeps undoing Ivy's change (another tool that
+    re-applies its own configuration on every update) or if a bug made a plan not idempotent. So the route has a
+    circuit breaker (`lib/aws/event-limit.ts`): it acts on at most 6 events per function (or per region, for events
+    without a function) in 10 minutes and answers the rest with `ignored: "too many events"`, leaving the function
+    to the polling sync. The counter is in memory per API process. Underneath it, the API destination is limited to
+    one event per second for the whole connection, and a rejected or failed update sends no event.
+  - Deletes go through the same per-function sync instead of deleting the row straight from the event: events can
+    arrive out of order, so a late `Deleted` for a function that was created again must not remove it. The sync
+    reads the function and only removes the row when Lambda says it is gone. A `Deleted` event whose ARN has a
+    version is ignored; the function itself still exists. A stack delete of 50 functions is 50 single reads, not 50
+    region syncs.
+  - Delivery is at least once and can be out of order. That is harmless: every event leads to a fresh read of the
+    function and plans are idempotent.
+  - Publishing a version (`PublishVersion`) and code deploys (`UpdateFunctionCode`) are left out by the `action`
+    filter.
   - Rules are regional: only functions in the stack region get immediate events; other regions rely on polling.
-  - The route also drops failed calls, calls by the connection's role (`sessionIssuer.arn` = `role_arn`) and regions
-    the connection doesn't sync, because stacks created before the pattern filtered them still send them. Before
-    that, a function whose update failed caused a loop: each sync retried the update, CloudTrail recorded the failed
-    call, the event started another sync of the whole region, and so on, once a second (the destination's rate limit).
-  - A call without `userIdentity.arn` (none expected for these API calls) doesn't match the pattern; polling picks the
-    change up.
+  - The route still accepts CloudTrail events, because stacks created before the switch keep sending them until the
+    stack is updated with the current template. For those it reads `responseElements.functionName` (else
+    `requestParameters.functionName`) and drops failed calls (`errorCode`) and calls by the connection's role
+    (`sessionIssuer.arn` = `role_arn`). It drops events for regions the connection doesn't sync in both shapes.
+  - AWS announced state events for all commercial regions; other partitions were not mentioned. A stack there gets
+    no events and relies on polling.
   - Syncing per function matters for deploys: a stack update changing 50 functions sends 50 events, which used to be
     50 syncs of the whole region.
   - The endpoint must stay reachable without user auth once OIDC lands (M3 auth is not built yet).
@@ -364,7 +386,13 @@ See `api.md` (`/api/w/:workspace/aws/*`).
 - The API image builds with the layer zip inside and serves `/api/aws/*` from compose.
 - The UI was checked in mock mode (`VITE_MOCK=1`, plus `VITE_MOCK_EMPTY=1` and `VITE_MOCK_NO_TEMPLATE=1`).
 
-Not verified: a real AWS account (stack deploy, AssumeRole, PublishLayerVersion, EventBridge delivery). No LocalStack test.
+- The shape of the function state events was checked in a real account with a catch-all `aws.lambda` rule logging
+  to CloudWatch Logs: creating, reconfiguring, publishing and deleting a function sent the `detail-type` and
+  `detail.action` values the rule matches; `resources` carries `…:function:<name>:$LATEST` for the unpublished
+  version, `…:function:<name>:<n>` for a published one and the unqualified ARN for a whole-function delete.
+
+Not verified: a real AWS account (stack deploy, AssumeRole, PublishLayerVersion, EventBridge delivery to the API
+destination). No LocalStack test.
 
 ## Gaps
 
