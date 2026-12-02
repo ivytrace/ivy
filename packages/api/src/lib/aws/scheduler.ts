@@ -55,8 +55,8 @@ export function triggerSync(account: AwsAccount, regions?: string[]): Promise<vo
 
 /**
  * Syncs one function (from an EventBridge event). Like `triggerSync`, a request that arrives while the same
- * function is syncing runs once afterwards. Falls back to a sync of the region when the function can't be read
- * (e.g. it was deleted).
+ * function is syncing runs once afterwards. A function that no longer exists is removed from the list; any other
+ * failure falls back to a sync of the region.
  */
 export function triggerFunctionSync(account: AwsAccount, region: string, name: string): Promise<void> {
   const key = `${keyOf(account)}/${region}/${name}`;
@@ -69,6 +69,11 @@ export function triggerFunctionSync(account: AwsAccount, region: string, name: s
   const run = syncFunction(account, region, name)
     .then(() => undefined)
     .catch((err) => {
+      if ((err as Error)?.name === 'ResourceNotFoundException') {
+        return awsStore()
+          .deleteFunction(account.tenant_id, account.account_id, region, name)
+          .catch((deleteErr) => console.error(`aws sync ${key}: removing the deleted function failed`, deleteErr));
+      }
       console.warn(`aws sync ${key} failed, syncing the region`, err);
       return triggerSync(account, [region]);
     })

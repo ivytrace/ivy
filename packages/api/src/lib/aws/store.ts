@@ -17,6 +17,7 @@ export interface AwsStore {
    */
   replaceRegionFunctions(tenant: string, accountId: string, region: string, rows: FunctionStatus[]): Promise<void>;
   saveFunction(row: FunctionStatus): Promise<void>;
+  deleteFunction(tenant: string, accountId: string, region: string, name: string): Promise<void>;
   deleteAccountFunctions(tenant: string, accountId: string): Promise<void>;
   listSettings(tenant: string, accountId?: string): Promise<FunctionSetting[]>;
   saveSetting(tenant: string, setting: FunctionSetting): Promise<void>;
@@ -154,6 +155,16 @@ export const clickhouseStore: AwsStore = {
     );
     if (!functionChanged(existing, row)) return;
     await insert('aws_functions', [functionRow({ ...row, first_seen_at: existing?.first_seen_at ?? row.first_seen_at })]);
+  },
+
+  async deleteFunction(tenant, accountId, region, name) {
+    const existing = await scoped<FunctionStatus>(
+      tenant,
+      `SELECT ${FUNCTION_COLUMNS} FROM aws_functions FINAL
+       WHERE tenant_id = {tenant:String} AND account_id = {a:String} AND region = {r:String} AND function_name = {f:String} AND NOT deleted`,
+      { a: accountId, r: region, f: name },
+    );
+    if (existing.length) await insert('aws_functions', existing.map((r) => functionRow(r, 1)));
   },
 
   async deleteAccountFunctions(tenant, accountId) {

@@ -10,6 +10,9 @@ export interface TemplateParams {
   eventSecret?: string;
 }
 
+/** Lambda function state events: the function is ready for an update, or gone, when these arrive. */
+export const FUNCTION_CHANGE_DETAIL_TYPES = ['Event Function Version Activated', 'Event Function Version Updated', 'Event Function Version Deleted'];
+
 const tags = (value: string) => [{ Key: COMPONENT_TAG, Value: value }];
 const sub = (s: string) => ({ 'Fn::Sub': s });
 const ref = (name: string) => ({ Ref: name });
@@ -163,18 +166,11 @@ export function buildTemplate(params: TemplateParams): Record<string, unknown> {
         Type: 'AWS::Events::Rule',
         Condition: 'EventsEnabled',
         Properties: {
-          Description: 'Tells Ivy about new and reconfigured Lambda functions (needs a CloudTrail trail)',
+          Description: 'Tells Ivy about new, reconfigured and deleted Lambda functions',
           EventPattern: {
             source: ['aws.lambda'],
-            'detail-type': ['AWS API Call via CloudTrail'],
-            detail: {
-              eventSource: ['lambda.amazonaws.com'],
-              eventName: [{ prefix: 'CreateFunction' }, { prefix: 'UpdateFunctionConfiguration' }],
-              errorCode: [{ exists: false }],
-              userIdentity: {
-                arn: [{ 'anything-but': { prefix: sub('arn:${AWS::Partition}:sts::${AWS::AccountId}:assumed-role/${IvyTraceRole}/') } }],
-              },
-            },
+            'detail-type': FUNCTION_CHANGE_DETAIL_TYPES,
+            detail: { action: ['CreateFunction', 'UpdateFunctionConfiguration', 'DeleteFunction'] },
           },
           Targets: [
             {

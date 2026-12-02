@@ -54,12 +54,11 @@ describe('CloudFormation template', () => {
     const statements = role.Policies[0].PolicyDocument.Statement;
     expect(statements.find((s: { Sid: string }) => s.Sid === 'Layers').Resource).toEqual({ 'Fn::Sub': 'arn:${AWS::Partition}:lambda:*:*:layer:*:*' });
 
-    const pattern = doc.Resources.FunctionChangesRule.Properties.EventPattern.detail;
-    expect(pattern.eventName).toEqual([{ prefix: 'CreateFunction' }, { prefix: 'UpdateFunctionConfiguration' }]);
-    expect(pattern.errorCode).toEqual([{ exists: false }]);
-    expect(pattern.userIdentity.arn).toEqual([
-      { 'anything-but': { prefix: { 'Fn::Sub': 'arn:${AWS::Partition}:sts::${AWS::AccountId}:assumed-role/${IvyTraceRole}/' } } },
-    ]);
+    expect(doc.Resources.FunctionChangesRule.Properties.EventPattern).toEqual({
+      source: ['aws.lambda'],
+      'detail-type': ['Event Function Version Activated', 'Event Function Version Updated', 'Event Function Version Deleted'],
+      detail: { action: ['CreateFunction', 'UpdateFunctionConfiguration', 'DeleteFunction'] },
+    });
   });
 
   it('leaves the principal without default when Ivy has no AWS identity', () => {
