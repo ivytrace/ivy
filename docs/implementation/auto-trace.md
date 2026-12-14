@@ -130,6 +130,14 @@ Ivy only uses the AWS SDK as a client; nothing of Ivy runs in AWS.
 - `AssumeRole` goes to the regional STS endpoint of `IVY_AWS_REGION`/`AWS_REGION` (default `us-east-1`); regional STS
   tokens are valid in opt-in regions too. Credentials are cached per role until 5 minutes before expiry.
 - The **external ID** is unique per connection (`randomBytes(16)`), and is a template parameter, as is the principal.
+- **AWS Organizations resource control policies (RCPs)** can block Ivy even when the stack and trust policy are right.
+  A common data-perimeter RCP denies `sts:*` to principals outside the organization (a condition on
+  `aws:PrincipalOrgID`). Verify then keeps failing with `… is not authorized to perform: sts:AssumeRole on resource:
+  …/IvyTrace-…`, and an account that worked before breaks as soon as it joins such an organization. The fix is on
+  the customer's side: exempt Ivy's principal in the RCP's deny statement, e.g. add
+  `"ArnNotLikeIfExists": { "aws:PrincipalARN": "<IVY_AWS_PRINCIPAL_ARN>" }` to its `Condition` (keys in a condition
+  are ANDed, so only Ivy is exempted). Once the RCP is updated, the next verify succeeds; the stack doesn't need
+  redeploying.
 
 ### The template
 
