@@ -83,7 +83,11 @@ impl Wal {
         let mut frame = Vec::with_capacity(rows.len() + 4);
         frame.extend_from_slice(&(rows.len() as u32).to_le_bytes());
         frame.extend_from_slice(rows);
-        s.file.write_all(&frame).map_err(AppendError::Io)?;
+        if let Err(e) = s.file.write_all(&frame) {
+            // A failed write (a full disk) can leave part of the frame behind; later frames would then be misread.
+            let _ = s.file.set_len(s.current_bytes);
+            return Err(AppendError::Io(e));
+        }
         s.current_bytes += len;
         s.total_bytes += len;
         if s.current_bytes >= SEGMENT_MAX_BYTES {

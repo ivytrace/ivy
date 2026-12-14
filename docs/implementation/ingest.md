@@ -42,6 +42,9 @@ the Node router and collector. Past the ceiling the box is saturated by the TLS 
   like the collector's file storage: a process crash loses nothing, a host crash can lose the last seconds. Delivery is
   at least once: a crash between an insert and the segment's deletion inserts it again. Over
   `IVY_INGEST_WAL_MAX_BYTES` (2 GiB) the service answers 503 with `Retry-After: 5`, which the layer retries.
+  An append that fails (a full disk) truncates the segment back to its last complete frame before answering 503:
+  a partial frame in the middle of a segment would make every later frame in it unreadable, and the flusher would
+  retry that segment forever (seen on hosted when its disk filled up, 2026-12-14).
 - **Fewer, larger inserts.** Flushing every 2 s rather than every second roughly halved ClickHouse's insert and merge
   CPU at 1,500 invocations/s (each insert also runs the materialized views).
 - **Control-plane SQL in Rust.** Key lookup, workspace limits and the monthly trace count are the same queries as
