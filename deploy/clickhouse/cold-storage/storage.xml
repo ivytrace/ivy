@@ -1,0 +1,30 @@
+<!-- Optional cold tier for span data (docs/implementation/storage.md, "Cold storage"). Copied into config.d by
+     entrypoint.sh only when IVY_COLD_STORAGE_URL is set. -->
+<clickhouse>
+    <storage_configuration>
+        <disks>
+            <cold_s3>
+                <type>s3</type>
+                <endpoint from_env="IVY_COLD_STORAGE_URL"/>
+                <!-- AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY when set, otherwise the instance role. -->
+                <use_environment_credentials>true</use_environment_credentials>
+                <metadata_path>/var/lib/clickhouse/disks/cold_s3/</metadata_path>
+            </cold_s3>
+            <cold>
+                <type>cache</type>
+                <disk>cold_s3</disk>
+                <path>/var/lib/clickhouse/disks/cold_cache/</path>
+                <max_size from_env="IVY_COLD_STORAGE_CACHE_SIZE"/>
+            </cold>
+        </disks>
+        <policies>
+            <ivy_tiered>
+                <volumes>
+                    <!-- Named "default" like the default policy's volume, so existing tables can switch to it. -->
+                    <default><disk>default</disk></default>
+                    <cold><disk>cold</disk></cold>
+                </volumes>
+            </ivy_tiered>
+        </policies>
+    </storage_configuration>
+</clickhouse>

@@ -24,3 +24,15 @@ done
 
 sed "s/{{RETENTION_DAYS}}/${IVY_RETENTION_DAYS:-30}/g" /ivy/schema.sql | ch --multiquery
 echo "ivy schema applied (retention ${IVY_RETENTION_DAYS:-30} days)"
+
+# Optional cold tier (cold-storage/storage.xml, installed when IVY_COLD_STORAGE_URL is set): spans move to
+# object storage after IVY_COLD_STORAGE_AFTER_DAYS and are still deleted after the retention. The TTL is only
+# rewritten when it differs, since changing it re-evaluates every part.
+if [ "$(ch -q "SELECT count() FROM system.storage_policies WHERE policy_name = 'ivy_tiered'")" != 0 ]; then
+  ch -q "ALTER TABLE ivy.otel_traces MODIFY SETTING storage_policy = 'ivy_tiered'"
+  ttl="toDateTime(Timestamp) + toIntervalDay(${IVY_COLD_STORAGE_AFTER_DAYS:-3}) TO VOLUME 'cold', toDateTime(Timestamp) + toIntervalDay(${IVY_RETENTION_DAYS:-30})"
+  if [ "$(ch --param_ttl="TTL $ttl SETTINGS" -q "SELECT position(create_table_query, {ttl:String}) > 0 FROM system.tables WHERE database = 'ivy' AND name = 'otel_traces'")" != 1 ]; then
+    ch -q "ALTER TABLE ivy.otel_traces MODIFY TTL $ttl"
+    echo "otel_traces: cold storage after ${IVY_COLD_STORAGE_AFTER_DAYS:-3} days"
+  fi
+fi

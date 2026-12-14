@@ -85,6 +85,36 @@ overview and errors across all projects) read the tenant's range and group by `p
   the invocation span. Billed duration and max memory are therefore only in the trace view, not in `invocations`.
   Empty strings / `0` mean "absent" and the API maps them to `null`.
 
+## Cold storage (optional)
+
+Off by default. With `IVY_COLD_STORAGE_URL` set, spans older than `IVY_COLD_STORAGE_AFTER_DAYS` (3) move from the
+local disk to an S3 bucket (or any S3-compatible store), so the disk no longer grows with retention × volume.
+`otel_traces` is about 97% of the bytes; `invocations`, the rollups and `ivy_control` stay local, since they are
+small and every page reads them.
+
+- ClickHouse tiered storage: `deploy/clickhouse/cold-storage/storage.xml` defines an `s3` disk behind a local cache
+  (`IVY_COLD_STORAGE_CACHE_SIZE`, 10 GiB) and the policy `ivy_tiered` (volume `default` = the local disk, volume
+  `cold`). The hot volume must be called `default`: ClickHouse only lets a table switch to a policy that keeps the
+  old policy's volumes.
+- The compose `clickhouse` service starts through `deploy/clickhouse/entrypoint.sh`, which copies that file into
+  `config.d` only when the URL is set, so the default stack has no S3 disk at all. Credentials: the
+  `IVY_COLD_STORAGE_*_KEY*` variables when given (exported as `AWS_*` for ClickHouse only then, so an instance role
+  still works for backups), otherwise ClickHouse's environment credentials (an EC2 instance role through IMDS).
+- `init.sh` switches `otel_traces` to `ivy_tiered` and sets
+  `TTL … + AFTER_DAYS TO VOLUME 'cold', … + RETENTION_DAYS`. It rewrites the TTL only when it differs: a TTL change
+  re-evaluates every part, which moves the existing old parts once, and shouldn't run on every deploy.
+- Deletion still works on the cold tier: daily partitions and `ttl_only_drop_parts = 1` drop whole parts, which
+  deletes their objects; nothing is rewritten in S3. Parts are mostly merged before they move, so few merges
+  happen on S3 (each would read and write objects).
+- Queries are unchanged. The first read of an old trace fetches from S3 through the cache.
+- Backups: `BACKUP`/`RESTORE` copy parts from the cold tier like local ones (tested round trip with an
+  S3-compatible store).
+- Turning it off again is not automatic: a table whose parts are on the `cold` disk doesn't load without the disk.
+  Move the partitions back first (`ALTER TABLE ivy.otel_traces MOVE PARTITION … TO VOLUME 'default'`), then switch
+  the table back to the `default` policy.
+- Tested locally with SeaweedFS (`server -s3`): spans of 1, 5 and 40 days end up local, on S3, and deleted;
+  re-running `init.sh` changes nothing; a backup restores all rows.
+
 ## Query patterns (API)
 
 - **Trace lookup:** take the first 8 hex chars of the trace ID as unix seconds. If that timestamp is

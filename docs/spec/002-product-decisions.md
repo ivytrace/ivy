@@ -253,3 +253,6 @@ live in `docs/implementation/`.
 - ClickHouse's own system log tables are deleted after 30 days, like span data, so they can't fill the disk.
 - `GET /api/health` fails (503) when a ClickHouse disk is almost full (90%), so monitoring notices before ingest
   stops.
+- Span data can move to object storage (S3) after a few days, so a deployment isn't limited by its disk. It is
+  optional and off unless configured. ClickHouse stays the database; a switch to DuckDB was considered and rejected (similar cost, months of rewrite, and the Query page
+  would lose its per-workspace isolation).

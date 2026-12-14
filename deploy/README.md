@@ -35,6 +35,9 @@ Environment variables (set in your shell or a `deploy/.env` file):
 | `IVY_SHARDS` | | shard map for several cells (`tenancy.md`); one shard by default |
 | `IVY_INGEST_TRUST_PROXY`, `IVY_INGEST_MAX_BODY_BYTES` | off, 10 MiB | ingest: client IP from `X-Forwarded-For`; body limit |
 | `IVY_RETENTION_DAYS` | `30` | applied when the ClickHouse volume is first created |
+| `IVY_COLD_STORAGE_URL` | | optional cold tier: spans move to this S3 (or S3-compatible) bucket URL after a few days, e.g. `https://acme-ivy-cold.s3.eu-west-1.amazonaws.com/spans/` (trailing `/`). The disk then only holds recent spans (`docs/implementation/storage.md`, "Cold storage") |
+| `IVY_COLD_STORAGE_ACCESS_KEY_ID`, `IVY_COLD_STORAGE_SECRET_ACCESS_KEY` | | keys for that bucket; unset, ClickHouse uses the environment's AWS credentials (an EC2 instance role) |
+| `IVY_COLD_STORAGE_AFTER_DAYS`, `IVY_COLD_STORAGE_CACHE_SIZE` | `3`, `10Gi` | days spans stay on the local disk; local cache for reads from the cold tier |
 | `IVY_CLICKHOUSE_USER` / `IVY_CLICKHOUSE_PASSWORD` | `ivy` / `ivy` | |
 | `IVY_INGEST_PUBLIC_URL` | | ingest URL that Lambda functions can reach; needed for auto-trace (`docs/implementation/auto-trace.md`) |
 | `IVY_AWS_PRINCIPAL_ARN`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` | | Ivy's AWS identity for assuming the roles in connected accounts |

@@ -20,6 +20,13 @@ services:
       CLICKHOUSE_PASSWORD: ${IVY_CLICKHOUSE_PASSWORD:-ivy}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
       IVY_RETENTION_DAYS: ${IVY_RETENTION_DAYS:-30}
+      # Optional cold tier for spans: S3 (or an S3-compatible store) after a few days (storage.md, "Cold storage")
+      IVY_COLD_STORAGE_URL: ${IVY_COLD_STORAGE_URL:-}
+      IVY_COLD_STORAGE_AFTER_DAYS: ${IVY_COLD_STORAGE_AFTER_DAYS:-3}
+      IVY_COLD_STORAGE_CACHE_SIZE: ${IVY_COLD_STORAGE_CACHE_SIZE:-10Gi}
+      IVY_COLD_STORAGE_ACCESS_KEY_ID: ${IVY_COLD_STORAGE_ACCESS_KEY_ID:-}
+      IVY_COLD_STORAGE_SECRET_ACCESS_KEY: ${IVY_COLD_STORAGE_SECRET_ACCESS_KEY:-}
+    entrypoint: ["/ivy/entrypoint.sh"]
     volumes:
       - clickhouse-data:/var/lib/clickhouse
       # Directories, not single files: Docker Desktop pins single-file bind mounts to the file's inode,
