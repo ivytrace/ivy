@@ -264,7 +264,7 @@ export function Deploy({ account, onConnected, bare }: { account: AwsAccount; on
         {polling || checking ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" /> : null}
         <span className="text-muted-foreground">
           {polling ? "Waiting for the stack… Ivy checks every 10 seconds." : "Once the stack is created, verify the connection."}
-          {lastError && polling && <span className="mt-1 block truncate text-xs" title={lastError}>{lastError}</span>}
+          {lastError && polling && <span className="mt-1 block text-xs [overflow-wrap:anywhere]">{lastError}</span>}
         </span>
       </div>
 
