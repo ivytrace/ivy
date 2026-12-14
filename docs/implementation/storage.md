@@ -50,6 +50,12 @@ overview and errors across all projects) read the tenant's range and group by `p
   `invocations`. A trace lookup is a range scan over about 3 hour buckets, plus a binary search on TraceId.
 - Retention: `TTL … + toIntervalDay(IVY_RETENTION_DAYS)` (default 30) on all span tables and `function_throttles`,
   `ttl_only_drop_parts = 1` so whole daily partitions are dropped.
+- ClickHouse's own system log tables (`query_log`, `text_log`, `trace_log`, `part_log`, `metric_log`, …) keep 30
+  days too: `deploy/clickhouse/conf.d/system-logs.xml` adds the TTL (most have none by default, and on a busy server
+  they grew as large as the span data). It is mounted as `conf.d` because the image ships its own `config.d`. When
+  the TTL changes a table's definition, ClickHouse renames the old table to `<name>_<n>` and creates a new one;
+  `init.sh` flushes the logs and drops those copies. `opentelemetry_span_log` (custom engine, unused) and
+  `crash_log` (normally empty) keep the image defaults.
 - Row policies `ivy_tenant` on the span tables and `function_throttles` limit reads to the tenant in the `SQL_ivy_tenant` setting when
   a query sets it (the API always does), and `ivy_project` to the project in `SQL_ivy_project` (set by every
   project-scoped query; workspace-wide queries leave it unset). See `tenancy.md` for why they pass everything

@@ -14,5 +14,13 @@ if [ "$(ch -q "EXISTS TABLE ivy.otel_traces")" = 1 ] &&
   exit 1
 fi
 
+# When conf.d/system-logs.xml changes a system log table's definition, ClickHouse renames the old table to
+# <name>_<n> on the next flush and creates a new one. The old copies have no TTL, so drop them.
+ch -q "SYSTEM FLUSH LOGS"
+for t in $(ch -q "SELECT name FROM system.tables WHERE database = 'system' AND match(name, '_log_[0-9]+$')"); do
+  ch -q "DROP TABLE system.\`$t\` SYNC"
+  echo "dropped superseded system.$t"
+done
+
 sed "s/{{RETENTION_DAYS}}/${IVY_RETENTION_DAYS:-30}/g" /ivy/schema.sql | ch --multiquery
 echo "ivy schema applied (retention ${IVY_RETENTION_DAYS:-30} days)"

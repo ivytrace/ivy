@@ -248,3 +248,8 @@ live in `docs/implementation/`.
   Spans it accepted must survive a ClickHouse outage or a restart: it keeps its own on-disk write-ahead log, as the
   collector's persistent queue did. Rows must stay identical to what the collector wrote. Implementation:
   `docs/implementation/ingest.md`.
+
+## Disk usage
+- ClickHouse's own system log tables are deleted after 30 days, like span data, so they can't fill the disk.
+- `GET /api/health` fails (503) when a ClickHouse disk is almost full (90%), so monitoring notices before ingest
+  stops.
