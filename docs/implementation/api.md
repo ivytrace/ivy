@@ -51,7 +51,10 @@ the dashboard's (`/w/:workspace/:project/…`); and agents/MCP tools can build t
 ## Public routes
 
 ### `GET /api/health`
-`{ "ok": true, "clickhouse": true }` (the control database and every shard answer a ping; 503 otherwise)
+`{ "ok": true, "clickhouse": true, "disk": true, "diskUsed": 0.42 }`. `clickhouse`: the control database and every
+shard answer. `disk`: every ClickHouse disk is under 90% full; `diskUsed` is the fullest disk's used share (`null`
+when ClickHouse doesn't answer). 503 unless both are true. Liveness checks that shouldn't act on a full disk (a
+watchdog that would replace the machine) can look at `clickhouse` alone.
 
 ### `GET /api/config`
 ```json

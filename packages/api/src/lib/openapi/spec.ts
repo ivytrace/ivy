@@ -85,7 +85,7 @@ export const openApiDocument = {
   ],
   paths: {
     '/api/health': {
-      get: { tags: ['Meta'], summary: 'Health check', operationId: 'getHealth', security: PUBLIC, responses: { 200: json(ref('Health')) } },
+      get: { tags: ['Meta'], summary: 'Health check', operationId: 'getHealth', security: PUBLIC, responses: { 200: json(ref('Health')), 503: json(ref('Health')) } },
     },
     '/api/config': {
       get: { tags: ['Meta'], summary: 'Server configuration for the UI', operationId: 'getConfig', security: PUBLIC, responses: { 200: json(ref('Config')) } },

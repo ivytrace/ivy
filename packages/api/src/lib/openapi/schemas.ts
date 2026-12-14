@@ -48,7 +48,7 @@ const matcher = object(
 
 export const schemas = {
   Error: object({ error: str }),
-  Health: object({ ok: bool, clickhouse: bool }),
+  Health: object({ ok: bool, clickhouse: bool, disk: bool, diskUsed: { type: ['number', 'null'] } }),
   Config: object({
     version: str,
     auth: object({ enabled: bool }, ['enabled']),

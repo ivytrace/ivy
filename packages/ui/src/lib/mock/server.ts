@@ -559,7 +559,7 @@ export function createMockHandler(options: MockOptions = {}) {
     const body = req.body ?? {};
     const path = url.pathname;
     const params = url.searchParams;
-    if (path === "/api/health") return json(200, { ok: true, clickhouse: true });
+    if (path === "/api/health") return json(200, { ok: true, clickhouse: true, disk: true, diskUsed: 0.4 });
     if (path === "/api/config") {
       return json(200, {
         version: "0.1.0-mock",
