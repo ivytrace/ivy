@@ -46,6 +46,16 @@ export async function assumeRole(account: Pick<AwsAccount, 'role_arn' | 'externa
   return creds;
 }
 
+/**
+ * Cross-account STS gives the same AccessDenied for a role that doesn't exist yet and for one an
+ * organization's resource control policy shields, so the hint is phrased conditionally.
+ */
+export async function assumeRoleHint(err: unknown): Promise<string> {
+  if ((err as Error | undefined)?.name !== 'AccessDenied') return '';
+  const principal = (await principalArn()) ?? "Ivy's AWS principal";
+  return ` If the stack is already deployed and the account belongs to an AWS organization, a resource control policy may be blocking Ivy: exempt ${principal} in it (an ArnNotLikeIfExists condition on aws:PrincipalARN).`;
+}
+
 export function forgetCredentials(account: Pick<AwsAccount, 'role_arn' | 'external_id'>) {
   cache.delete(`${account.role_arn}|${account.external_id}`);
 }

@@ -137,7 +137,9 @@ Ivy only uses the AWS SDK as a client; nothing of Ivy runs in AWS.
   the customer's side: exempt Ivy's principal in the RCP's deny statement, e.g. add
   `"ArnNotLikeIfExists": { "aws:PrincipalARN": "<IVY_AWS_PRINCIPAL_ARN>" }` to its `Condition` (keys in a condition
   are ANDed, so only Ivy is exempted). Once the RCP is updated, the next verify succeeds; the stack doesn't need
-  redeploying.
+  redeploying. Cross-account STS returns the same `AccessDenied` for a role that doesn't exist yet as for one an RCP
+  shields, so every `AccessDenied` from verify or sync carries a conditional hint naming the principal to exempt
+  (`assumeRoleHint` in `lib/aws/clients.ts`).
 
 ### The template
 

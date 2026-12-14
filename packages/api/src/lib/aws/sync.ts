@@ -4,7 +4,7 @@ import { listProjects } from '../tenancy/projects.js';
 import { mapLimit } from '../utils/concurrency.js';
 import { assignmentContext, assignProject, stackOf, type Assignment, type AssignmentContext } from './assign.js';
 import { fromConfiguration, needsLayer, planFunction, type Desired, type LambdaFunction, type Plan } from './attach.js';
-import { assumeRole, forgetCredentials, regionClients } from './clients.js';
+import { assumeRole, assumeRoleHint, forgetCredentials, regionClients } from './clients.js';
 import { ingestConfig, type IngestConfig } from './config.js';
 import { applyUpdate, ensureLayer, getFunction, layerZip, listFunctionTags, listFunctions, sleep } from './lambda.js';
 import { AWS_REGIONS, isRegionDisabledError } from './regions.js';
@@ -203,7 +203,7 @@ export async function syncAccount(account: AwsAccount, options: SyncOptions = {}
   } catch (err) {
     forgetCredentials(account);
     const latest = (await store.getAccount(account.tenant_id, account.id)) ?? account;
-    await store.saveAccount({ ...latest, status: 'error', error: `Can't assume ${account.role_arn}: ${message(err)}`, last_sync_at: Date.now() });
+    await store.saveAccount({ ...latest, status: 'error', error: `Can't assume ${account.role_arn}: ${message(err)}${await assumeRoleHint(err)}`, last_sync_at: Date.now() });
     return;
   }
 

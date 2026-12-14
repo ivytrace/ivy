@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { assumeRole } from '../../../lib/aws/clients.js';
+import { assumeRole, assumeRoleHint } from '../../../lib/aws/clients.js';
 import { loadAccount, presentAccounts } from '../../../lib/aws/requests.js';
 import { triggerSync } from '../../../lib/aws/scheduler.js';
 import { awsStore } from '../../../lib/aws/store.js';
@@ -19,7 +19,7 @@ export async function verifyAwsAccount(c: Context) {
     const failed = {
       ...account,
       status: account.status === 'pending' ? ('pending' as const) : ('error' as const),
-      error: `Can't assume ${account.role_arn} yet: ${reason}`,
+      error: `Can't assume ${account.role_arn} yet: ${reason}${await assumeRoleHint(err)}`,
     };
     await awsStore().saveAccount(failed);
     return c.json({ verified: false, account: (await presentAccounts(c, [failed]))[0] });

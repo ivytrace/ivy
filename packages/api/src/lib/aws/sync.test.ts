@@ -248,11 +248,13 @@ describe('syncAccount', () => {
   });
 
   it('marks the account as errored when the role cannot be assumed', async () => {
+    vi.stubEnv('IVY_AWS_PRINCIPAL_ARN', 'arn:aws:iam::999999999999:role/ivy');
     sts.on(AssumeRoleCommand).rejects(Object.assign(new Error('not authorized'), { name: 'AccessDenied' }));
     await syncAccount(account);
     const saved = await mem.store.getAccount('default', 'conn-1');
     expect(saved?.status).toBe('error');
     expect(saved?.error).toContain('not authorized');
+    expect(saved?.error).toContain('resource control policy');
   });
 
   it('skips regions that are not enabled when scanning all regions, but reports them otherwise', async () => {

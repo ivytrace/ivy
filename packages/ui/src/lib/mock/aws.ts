@@ -520,7 +520,7 @@ export function createAwsMock(options: MockOptions, projects: () => { id: string
     if (action === "/functions" && method === "GET") return { status: 200, body: { groups: groups(account.account_id) } };
     if (action === "/verify" && method === "POST") {
       if (Date.now() - account.created_ms < VERIFY_AFTER_MS) {
-        account.error = `Can't assume ${account.role_arn} yet: User: ${PRINCIPAL} is not authorized to perform: sts:AssumeRole on resource: ${account.role_arn}`;
+        account.error = `Can't assume ${account.role_arn} yet: User: ${PRINCIPAL} is not authorized to perform: sts:AssumeRole on resource: ${account.role_arn} If the stack is already deployed and the account belongs to an AWS organization, a resource control policy may be blocking Ivy: exempt ${PRINCIPAL} in it (an ArnNotLikeIfExists condition on aws:PrincipalARN).`;
         return { status: 200, body: { verified: false, account: presentAccount(account) } };
       }
       account.status = "connected";

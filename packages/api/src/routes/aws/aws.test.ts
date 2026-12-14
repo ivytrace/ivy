@@ -206,6 +206,7 @@ describe('AWS account routes', () => {
     const failed = await req(`${W}/accounts/${a.id}/verify`, { method: 'POST' });
     expect(failed).toMatchObject({ verified: false, account: { status: 'pending' } });
     expect(failed.account.error).toContain('not authorized');
+    expect(failed.account.error).toContain('resource control policy may be blocking Ivy: exempt arn:aws:iam::999999999999:role/ivy');
 
     const ok = await req(`${W}/accounts/${a.id}/verify`, { method: 'POST' });
     expect(ok).toMatchObject({ verified: true, account: { status: 'connected', error: null } });
