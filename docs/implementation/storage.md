@@ -102,7 +102,9 @@ small and every page reads them.
   still works for backups), otherwise ClickHouse's environment credentials (an EC2 instance role through IMDS).
 - `init.sh` switches `otel_traces` to `ivy_tiered` and sets
   `TTL … + AFTER_DAYS TO VOLUME 'cold', … + RETENTION_DAYS`. It rewrites the TTL only when it differs: a TTL change
-  re-evaluates every part, which moves the existing old parts once, and shouldn't run on every deploy.
+  re-evaluates every part, which moves the existing old parts once, and shouldn't run on every deploy. The change is
+  made with `materialize_ttl_after_modify = 0` and followed by an asynchronous `MATERIALIZE TTL`: moving tens of GB
+  to S3 takes longer than a client waits, and a blocking `MODIFY TTL` timed out the deploy.
 - Deletion still works on the cold tier: daily partitions and `ttl_only_drop_parts = 1` drop whole parts, which
   deletes their objects; nothing is rewritten in S3. Parts are mostly merged before they move, so few merges
   happen on S3 (each would read and write objects).

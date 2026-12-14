@@ -32,7 +32,8 @@ if [ "$(ch -q "SELECT count() FROM system.storage_policies WHERE policy_name = '
   ch -q "ALTER TABLE ivy.otel_traces MODIFY SETTING storage_policy = 'ivy_tiered'"
   ttl="toDateTime(Timestamp) + toIntervalDay(${IVY_COLD_STORAGE_AFTER_DAYS:-3}) TO VOLUME 'cold', toDateTime(Timestamp) + toIntervalDay(${IVY_RETENTION_DAYS:-30})"
   if [ "$(ch --param_ttl="TTL $ttl SETTINGS" -q "SELECT position(create_table_query, {ttl:String}) > 0 FROM system.tables WHERE database = 'ivy' AND name = 'otel_traces'")" != 1 ]; then
-    ch -q "ALTER TABLE ivy.otel_traces MODIFY TTL $ttl"
+    ch -q "ALTER TABLE ivy.otel_traces MODIFY TTL $ttl SETTINGS materialize_ttl_after_modify = 0"
+    ch -q "ALTER TABLE ivy.otel_traces MATERIALIZE TTL SETTINGS mutations_sync = 0"
     echo "otel_traces: cold storage after ${IVY_COLD_STORAGE_AFTER_DAYS:-3} days"
   fi
 fi
